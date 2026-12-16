@@ -1,0 +1,9 @@
+# Salve este arquivo como  .streamlit/config.toml  na raiz do projeto (mesma pasta do app).
+# Força o tema claro e alinha os controles do Streamlit à paleta do CaixaViva.
+[theme]
+base = "light"
+primaryColor = "#17233B"
+backgroundColor = "#F3F5F4"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#17233B"
+font = "sans serif"
