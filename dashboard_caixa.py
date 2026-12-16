@@ -11,20 +11,19 @@ import plotly.express as px
 import plotly.graph_objects as go
 import requests
 import streamlit as st
-from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="CaixaViva", page_icon="💰", layout="wide",
                    initial_sidebar_state="expanded")
 
-VERDE, VERMELHO, ROXO = "#22c55e", "#ef4444", "#7c3aed"
+VERDE, VERMELHO, ROXO = "#0E9F7E", "#E5534B", "#7c3aed"
 WHATSAPP = "https://wa.me/5511941563832?text=Quero%20fazer%20upgrade%20do%20meu%20plano"
-ARQ_LEMBRETES, ARQ_ANEXOS, ARQ_INAD = "lembretes.json", "anexos.json", "inadimplentes.json"
+ARQ_LEMBRETES, ARQ_INAD = "lembretes.json", "inadimplentes.json"
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-#  ARMAZENAMENTO — JSON no GitHub (lembretes, anexos, inadimplentes)
-#  Streamlit Cloud → Secrets:  GITHUB_TOKEN = "ghp_..."   GITHUB_REPO = "usuario/repo"
-#  ⚠️ O repositório PRECISA ser privado: os JSONs têm dados financeiros dos clientes.
+#  ARMAZENAMENTO — JSON no GitHub (lembretes e inadimplentes)
+#  Streamlit Cloud Secrets:  GITHUB_TOKEN = "ghp_..."   GITHUB_REPO = "usuario/repo"
+#  O repositório PRECISA ser privado: os JSONs têm dados financeiros dos clientes.
 # ══════════════════════════════════════════════════════════════════════════════
 def _hdr(): return {"Authorization": f"token {st.secrets['GITHUB_TOKEN']}",
                     "Accept": "application/vnd.github.v3+json"}
@@ -79,7 +78,7 @@ def _h(s): return hashlib.sha256(s.encode()).hexdigest()
 
 CLIENTES = {
     "JRTS": {
-        # ⚠️ ideal: mover a senha/hash para st.secrets em vez de deixar no código
+        # ideal: mover a senha/hash para st.secrets em vez de deixar no código
         "senha_hash": _h("JRTS1234"), "nome": "Empresa Demo Empresarial",
         "sheet_url": "https://docs.google.com/spreadsheets/d/1C9nreFqzailyyoilLe1OqJ-21uW5p_8UP6lMSaUn1-s/export?format=csv&gid=0",
         "cor": ROXO, "plano": "empresarial", "meta_mensal": 30000, "alerta_saidas_pct": 60,
@@ -91,16 +90,16 @@ CLIENTES = {
     },
 }
 
-_PRO = {"fluxo", "pizza", "barras", "mensal", "top", "tabela", "filtro_avancado", "lembretes", "dre",
-        "importar_extrato", "relatorio_avancado", "anexos"}
+_PRO = {"fluxo", "top", "barras", "mensal", "tabela", "filtro_avancado", "lembretes", "dre",
+        "relatorio_avancado"}
 PLANOS = {
-    "basico": {"fluxo", "pizza"},
+    "basico": {"fluxo", "top"},
     "profissional": _PRO,
-    "empresarial": _PRO | {"resumo_hoje", "comparativo", "alertas", "tendencia", "dias_positivo", "meta",
-                           "pdf", "ticket_medio", "resumo_semanal", "inadimplencia", "ponto_equilibrio",
-                           "filiais", "previsao", "orcamento_categoria"},
+    "empresarial": _PRO | {"resumo_hoje", "comparativo", "alertas", "dias_positivo", "meta", "pdf",
+                           "resumo_semanal", "inadimplencia", "ponto_equilibrio", "filiais", "previsao",
+                           "orcamento_categoria"},
 }
-NOMES_PLANO = {"basico": "⚡ Básico", "profissional": "🚀 Profissional", "empresarial": "💎 Empresarial"}
+NOMES_PLANO = {"basico": "Básico", "profissional": "Profissional", "empresarial": "Empresarial"}
 
 def tem(cliente, recurso): return recurso in PLANOS.get(cliente.get("plano", "basico"), set())
 
@@ -108,64 +107,135 @@ def tem(cliente, recurso): return recurso in PLANOS.get(cliente.get("plano", "ba
 # ══════════════════════════════════════════════════════════════════════════════
 #  ESTILO E COMPONENTES
 # ══════════════════════════════════════════════════════════════════════════════
+TINTA, AMBAR, GRADE = "#17233B", "#E8A317", "#E6EAED"
+FONTE = dict(family="Albert Sans, system-ui, sans-serif", color=TINTA, size=13)
+TONS = {"green": "var(--jade)", "red": "var(--coral)", "blue": "var(--acento)", "slate": "#98A5B1",
+        "purple": "var(--acento)", "orange": "var(--ambar)"}
+
 CSS = """<style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-html,body,[class*="css"]{font-family:'Inter',sans-serif}
-.kpi{border-radius:16px;padding:20px 22px;color:#fff;box-shadow:0 4px 20px rgba(0,0,0,.10)}
-.kpi.green{background:linear-gradient(135deg,#15803d,#22c55e)}
-.kpi.red{background:linear-gradient(135deg,#991b1b,#ef4444)}
-.kpi.blue{background:linear-gradient(135deg,#1e40af,__COR__)}
-.kpi.slate{background:linear-gradient(135deg,#334155,#64748b)}
-.kpi.purple{background:linear-gradient(135deg,#4a1580,#7c3aed)}
-.kpi.orange{background:linear-gradient(135deg,#92400e,#f59e0b)}
-.kpi-label{font-size:11px;font-weight:700;opacity:.8;letter-spacing:1px;text-transform:uppercase}
-.kpi-value{font-size:26px;font-weight:700;margin-top:6px;line-height:1.1}
-.kpi-sub{font-size:12px;opacity:.75;margin-top:5px}
-.banner{color:#fff;border-radius:12px;padding:14px 20px;margin:6px 0;display:flex;justify-content:space-between;align-items:center}
-.banner small{font-size:11px;font-weight:700;opacity:.85;text-transform:uppercase}
-.banner b{display:block;font-size:16px;margin-top:2px}
-.banner span{font-size:20px;font-weight:800}
-.lock{background:#f8fafc;border:2px dashed #e2e8f0;border-radius:12px;padding:18px;text-align:center;color:#475569}
-.lock a{color:#16a34a;font-weight:700;text-decoration:none;margin-left:8px}
-.item{background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px 16px;margin-bottom:8px;color:#0f172a}
-.item a{color:__COR__;font-weight:600;text-decoration:none;font-size:12px}
-.item-head{display:flex;justify-content:space-between;font-size:13px;font-weight:700}
-.item-head span{color:#64748b;font-weight:600;font-size:12px}
-.meta-bar-bg{background:#e2e8f0;border-radius:99px;height:18px;margin-top:8px;overflow:hidden}
-.meta-bar-fill{height:18px;border-radius:99px;display:flex;align-items:center;justify-content:flex-end;padding-right:8px;font-size:11px;font-weight:700;color:#fff}
+@import url('https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;500;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&display=swap');
+:root{--tinta:#17233B;--papel:#F3F5F4;--sup:#FFFFFF;--linha:#DDE3E6;--mudo:#5C6B7A;--jade:#0E9F7E;--coral:#E5534B;--ambar:#E8A317;--acento:__COR__;
+--display:'Bricolage Grotesque','Albert Sans',system-ui,sans-serif;--corpo:'Albert Sans',system-ui,sans-serif}
+html,body,.stApp,[class*="css"]{font-family:var(--corpo)}
+.stApp{background:var(--papel);color:var(--tinta)}
+.stApp p,.stApp label,.stApp li{color:var(--tinta)}
+.stApp [data-testid="stCaptionContainer"] p{color:var(--mudo)}
+.block-container{padding-top:2.4rem;max-width:1180px}
+header[data-testid="stHeader"]{background:transparent}
+#MainMenu,footer{visibility:hidden}
+.stApp :focus-visible{outline:2px solid var(--acento);outline-offset:2px}
+.stApp h1,.stApp h2,.stApp h3{font-family:var(--display);color:var(--tinta);letter-spacing:-.02em}
+.stApp h3{font-size:1.2rem;font-weight:700;margin-top:1.8rem}
+
+/* barra lateral */
+section[data-testid="stSidebar"]{background:var(--sup);border-right:1px solid var(--linha)}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--display);font-weight:800;font-size:1.4rem;letter-spacing:-.02em;color:var(--tinta)}
+.brand i{width:14px;height:14px;border-radius:50%;background:var(--acento);box-shadow:0 0 0 5px color-mix(in srgb,var(--acento) 24%,transparent)}
+.empresa{margin:18px 0 6px;font-weight:700;font-size:1rem}
+.plano{display:inline-block;font-size:.8rem;font-weight:600;padding:2px 11px;border-radius:99px;color:var(--tinta);background:color-mix(in srgb,var(--acento) 16%,white)}
+
+/* abas, botões, campos */
+.stTabs [data-baseweb="tab-list"]{gap:4px;border-bottom:1px solid var(--linha)}
+.stTabs [data-baseweb="tab"]{height:46px;padding:0 14px;background:transparent}
+.stTabs [data-baseweb="tab"] p{font-weight:600;color:var(--mudo)}
+.stTabs [aria-selected="true"] p{color:var(--tinta)}
+.stTabs [data-baseweb="tab-highlight"]{background:var(--acento);height:3px}
+.stTabs [data-baseweb="tab-border"]{display:none}
+.stButton>button,.stDownloadButton>button,[data-testid="stFormSubmitButton"]>button{border-radius:10px;border:1px solid var(--linha);background:var(--sup);font-weight:600;padding:.5rem 1rem}
+.stButton>button:hover,.stDownloadButton>button:hover,[data-testid="stFormSubmitButton"]>button:hover{border-color:var(--tinta)}
+.stApp [data-testid^="stBaseButton-primary"],.stApp button[kind^="primary"]{background:var(--tinta);border-color:var(--tinta)}
+.stApp [data-testid^="stBaseButton-primary"] p,.stApp button[kind^="primary"] p{color:#fff}
+.stApp div[data-baseweb="input"]>div,.stApp div[data-baseweb="select"]>div{border-radius:10px;border-color:var(--linha);background:var(--sup)}
+.stApp [data-testid="stExpander"] details{background:var(--sup);border:1px solid var(--linha);border-radius:14px}
+.stApp [data-testid="stDataFrame"]{border:1px solid var(--linha);border-radius:12px;overflow:hidden}
+.stApp [data-testid="stAlert"]{border-radius:12px}
+
+/* hero: a régua do caixa */
+.hero{background:var(--sup);border:1px solid var(--linha);border-radius:22px;padding:30px 34px 26px;margin:0 0 16px}
+.hero-titulo{font-family:var(--display);font-weight:700;font-size:2.15rem;line-height:1.14;letter-spacing:-.025em;max-width:30ch}
+.hero-sub{color:var(--mudo);margin:8px 0 24px}
+.regua{display:flex;height:20px;border-radius:7px;overflow:hidden;background:var(--jade)}
+.regua-saiu{height:100%;background:var(--coral);animation:crescer .9s cubic-bezier(.2,.7,.2,1)}
+@keyframes crescer{from{width:0}}
+@media (prefers-reduced-motion:reduce){.regua-saiu{animation:none}}
+.regua-leg{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:11px;font-size:.94rem}
+.pt{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;vertical-align:1px}
+.hero-stats{display:grid;grid-template-columns:repeat(3,1fr);margin-top:26px;padding-top:20px;border-top:1px solid var(--linha)}
+.hero-stats .stat+.stat{border-left:1px solid var(--linha);padding-left:26px}
+@media (max-width:700px){.hero{padding:22px 20px}.hero-titulo{font-size:1.6rem}.hero-stats{grid-template-columns:1fr;gap:16px}.hero-stats .stat+.stat{border-left:none;padding-left:0}}
+
+/* números, avisos, etiquetas */
+.stat-v{font-family:var(--display);font-weight:700;font-size:1.7rem;letter-spacing:-.02em;line-height:1.15;font-variant-numeric:tabular-nums}
+.stat-l{font-size:.92rem;color:var(--mudo);margin-top:3px}
+.stat-s{font-size:.83rem;color:var(--mudo);margin-top:2px}
+.aviso{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:12px 18px;border-radius:12px;border:1px solid;border-left-width:5px;margin:8px 0}
+.aviso b{display:block;font-size:1rem}
+.aviso small{font-size:.84rem;color:var(--mudo)}
+.aviso .valor{font-family:var(--display);font-weight:700;font-size:1.2rem}
+.aviso.perigo{border-color:#F3C4C0;border-left-color:var(--coral);background:#FDF1F0}
+.aviso.atencao{border-color:#F3DDAF;border-left-color:var(--ambar);background:#FEF7E6}
+.aviso.info{border-color:#C9D8EE;border-left-color:#3B6FB6;background:#F1F6FC}
+.chip{display:inline-block;padding:2px 11px;border-radius:99px;font-size:.82rem;font-weight:600}
+.chip.ok{background:#E3F5EF;color:#0A6F57}.chip.perigo{background:#FDE8E6;color:#A8302A}
+.chip.atencao{background:#FDF1D6;color:#8A5A00}.chip.mudo{background:#EDF0F2;color:#5C6B7A}
+.lock{border:1.5px dashed var(--linha);border-radius:14px;padding:18px;text-align:center;color:var(--mudo)}
+.lock a{color:var(--acento);font-weight:700;text-decoration:none;margin-left:8px}
+.item{background:var(--sup);border:1px solid var(--linha);border-radius:12px;padding:12px 16px;margin-bottom:8px}
+.item-head{display:flex;justify-content:space-between;font-weight:700}
+.item-head span{color:var(--mudo);font-weight:500;font-size:.88rem}
+.meta-linha{font-size:1rem}
+.barra{height:10px;background:#E5EAED;border-radius:99px;overflow:hidden;margin-top:8px}
+.barra i{display:block;height:100%;border-radius:99px}
+.barra-txt{text-align:right;font-size:.82rem;color:var(--mudo);margin-top:3px}
+
+/* login */
+.stApp .login-art{background:var(--tinta);border-radius:24px;padding:44px 40px;min-height:540px;display:flex;flex-direction:column;justify-content:space-between}
+.stApp .login-art .brand,.stApp .login-art h1{color:#fff}
+.stApp .login-art h1{font-size:2.4rem;line-height:1.1;font-weight:800;margin:0 0 14px;max-width:16ch}
+.stApp .login-art p,.stApp .login-art .regua-leg{color:#C5D0DB}
+.stApp .login-art .regua{background:var(--jade);margin-top:22px}
 </style>"""
 
-def inject_css(cor="#2563eb"):
+def inject_css(cor="#F2B13D"):
     st.markdown(CSS.replace("__COR__", cor), unsafe_allow_html=True)
 
-def kpi(col, cor, rotulo, valor, sub=""):
-    col.markdown(f'<div class="kpi {cor}"><div class="kpi-label">{rotulo}</div>'
-                 f'<div class="kpi-value">{valor}</div><div class="kpi-sub">{sub}</div></div>',
-                 unsafe_allow_html=True)
+def stat_html(cor, rotulo, valor, sub=""):
+    tom = TONS.get(cor, "#98A5B1")
+    extra = f'<div class="stat-s">{sub}</div>' if sub else ""
+    return (f'<div class="stat"><div class="stat-v">{valor}</div>'
+            f'<div class="stat-l"><i class="pt" style="background:{tom}"></i>{rotulo}</div>{extra}</div>')
 
-def banner(cor, titulo, texto, valor=""):
-    st.markdown(f'<div class="banner" style="background:{cor}"><div><small>{titulo}</small>'
-                f'<b>{texto}</b></div><span>{valor}</span></div>', unsafe_allow_html=True)
+def kpi(col, cor, rotulo, valor, sub=""):
+    col.markdown(stat_html(cor, rotulo, valor, sub), unsafe_allow_html=True)
+
+def banner(tom, titulo, texto="", valor=""):
+    v = f'<span class="valor">{valor}</span>' if valor else ""
+    t = f"<small>{texto}</small>" if texto else ""
+    st.markdown(f'<div class="aviso {tom}"><div><b>{titulo}</b>{t}</div>{v}</div>', unsafe_allow_html=True)
+
+def chip(texto, tom="mudo"): return f'<span class="chip {tom}">{texto}</span>'
 
 def bloqueio(nome, plano):
-    st.markdown(f'<div class="lock">🔒 <b>{nome}</b> — disponível no plano <b>{plano}</b>'
-                f'<a href="{WHATSAPP}" target="_blank">⬆️ Fazer upgrade</a></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="lock"><b>{nome}</b>: disponível no plano <b>{plano}</b>.'
+                f'<a href="{WHATSAPP}" target="_blank">Fazer upgrade</a></div>', unsafe_allow_html=True)
 
 def barra(prog, cor):
-    return (f'<div class="meta-bar-bg"><div class="meta-bar-fill" '
-            f'style="width:{min(prog, 100):.1f}%;background:{cor}">{prog:.0f}%</div></div>')
+    return (f'<div class="barra"><i style="width:{min(prog, 100):.1f}%;background:{cor}"></i></div>'
+            f'<div class="barra-txt">{prog:.0f}%</div>')
 
 def estilo(fig, altura=280, **extra):
-    fig.update_layout(height=altura, margin=dict(l=0, r=0, t=8, b=0),
+    fig.update_layout(height=altura, margin=dict(l=0, r=0, t=8, b=0), font=FONTE,
                       plot_bgcolor="rgba(0,0,0,0)", paper_bgcolor="rgba(0,0,0,0)",
-                      legend=dict(orientation="h", yanchor="bottom", y=1.02), **extra)
+                      legend=dict(orientation="h", yanchor="bottom", y=1.02),
+                      hoverlabel=dict(font_family="Albert Sans", bgcolor="#FFFFFF"), **extra)
+    fig.update_xaxes(showgrid=False, linecolor=GRADE)
     return fig
 
 def fmt(v): return f"R$ {v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 def pct(v, t): return f"{v / t * 100:.1f}%" if t else "—"
 def somar(d, tipo): return d.loc[d["tipo"] == tipo, "valor"].sum()
 def qtd(d, tipo): return int((d["tipo"] == tipo).sum())
-def eixo_reais(**kw): return dict(tickprefix="R$ ", gridcolor="#f1f5f9", **kw)
+def eixo_reais(**kw): return dict(tickprefix="R$ ", gridcolor=GRADE, zeroline=False, **kw)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -216,59 +286,69 @@ def calcular_periodo(opcao):
 #  LOGIN E BARRA LATERAL
 # ══════════════════════════════════════════════════════════════════════════════
 def tela_login():
-    _, col, _ = st.columns([1, 1.2, 1])
-    with col:
-        st.markdown("<div style='text-align:center;margin-top:60px'><div style='font-size:40px'>💰</div>"
-                    "<h2 style='margin:0'>CaixaViva</h2>"
-                    "<p style='color:#64748b'>Dashboard financeiro em tempo real</p></div>", unsafe_allow_html=True)
+    esq, dir_ = st.columns([1.15, 1], gap="large")
+    with esq:
+        st.markdown(
+            '<div class="login-art"><div class="brand"><i></i>CaixaViva</div>'
+            '<div><h1>Quanto entrou, quanto saiu e quanto sobrou.</h1>'
+            '<p>Seu caixa atualizado direto da planilha, sem fórmula e sem relatório manual.</p></div>'
+            '<div><div class="regua" role="img" aria-label="Exemplo: 62% das entradas já saíram">'
+            '<div class="regua-saiu" style="width:62%"></div></div>'
+            '<div class="regua-leg"><span>Saiu 62%</span><span>Sobrou 38%</span></div></div></div>',
+            unsafe_allow_html=True)
+    with dir_:
+        st.write(""); st.write("")
+        st.markdown("### Entrar na sua conta")
         with st.form("login"):
             usuario = st.text_input("Usuário")
             senha = st.text_input("Senha", type="password")
-            entrou = st.form_submit_button("Entrar →", use_container_width=True, type="primary")
+            entrou = st.form_submit_button("Entrar", use_container_width=True, type="primary")
         if entrou:
             u = CLIENTES.get(usuario.strip())
             if u and u["senha_hash"] == _h(senha.strip()):
                 st.session_state.usuario = usuario.strip(); st.rerun()
-            st.error("Usuário ou senha incorretos.")
-        st.caption("Acesso exclusivo para clientes")
+            st.error("Usuário ou senha incorretos. Confira e tente de novo.")
+        st.caption("Acesso exclusivo para clientes.")
 
 def barra_lateral(cliente):
     with st.sidebar:
-        st.markdown(f"### 👤 {cliente['nome']}")
-        st.caption(f"Plano {NOMES_PLANO[cliente.get('plano', 'basico')]}")
+        plano = NOMES_PLANO[cliente.get("plano", "basico")]
+        st.markdown(f'<div class="brand"><i></i>CaixaViva</div>'
+                    f'<div class="empresa">{cliente["nome"]}</div>'
+                    f'<span class="plano">Plano {plano}</span>', unsafe_allow_html=True)
         st.divider()
         if tem(cliente, "filtro_avancado"):
             opcoes, idx = ["Hoje", "Últimos 7 dias", "Últimos 30 dias", "Últimos 90 dias",
                            "Este mês", "Mês anterior", "Todo o histórico"], 2
         else:
             opcoes, idx = ["Últimos 7 dias", "Últimos 30 dias"], 1
-        periodo = st.selectbox("📅 Período", opcoes, index=idx)
-        if len(opcoes) == 2: st.caption("🔒 Mais períodos no plano Profissional")
+        periodo = st.selectbox("Período", opcoes, index=idx)
+        if len(opcoes) == 2: st.caption("Mais períodos no plano Profissional.")
         ini, fim = calcular_periodo(periodo)
 
         meta, alerta_pct = 0, 60
         if tem(cliente, "meta"):
-            with st.expander("🎯 Meta e alertas"):
+            with st.expander("Meta e alertas"):
                 meta = st.number_input("Faturamento alvo do mês (R$)", min_value=0, step=1000,
                                        value=int(cliente.get("meta_mensal", 0)), key="meta")
-                alerta_pct = st.slider("Alertar se saídas passarem de (% das entradas)", 10, 95,
+                alerta_pct = st.slider("Avisar quando as saídas passarem de (% das entradas)", 10, 95,
                                        int(cliente.get("alerta_saidas_pct", 60)), 5, key="alerta_pct")
         st.divider()
-        if st.button("↺ Atualizar dados", use_container_width=True):
+        if st.button("Atualizar dados", use_container_width=True):
             load_data.clear(); _ler_cache.clear(); st.rerun()
-        with st.expander("🔄 Atualização automática"):
+        with st.expander("Atualização automática"):
             auto = st.toggle("Ativar", value=True)
             intervalo = st.slider("A cada (seg)", 10, 120, 30) if auto else 30
-        if st.button("🚪 Sair", use_container_width=True):
+        if st.button("Sair", use_container_width=True):
             st.session_state.clear(); st.rerun()
-        st.caption(f"🕐 {datetime.now().strftime('%H:%M:%S')}")
+        st.caption(f"Atualizado às {datetime.now():%H:%M:%S}")
     return ini, fim, meta, alerta_pct, auto, intervalo
 
 
 # ══════════════════════════════════════════════════════════════════════════════
 #  GRÁFICOS REUTILIZÁVEIS
 # ══════════════════════════════════════════════════════════════════════════════
-def grafico_diario(d, tendencia=False):
+def grafico_diario(d):
     diario = d.groupby(["dia", "tipo"])["valor"].sum().unstack(fill_value=0).reset_index()
     fig = go.Figure()
     for tipo, cor, fill in [("Entrada", VERDE, "rgba(34,197,94,.13)"), ("Saída", VERMELHO, "rgba(239,68,68,.13)")]:
@@ -276,29 +356,21 @@ def grafico_diario(d, tendencia=False):
         fig.add_trace(go.Scatter(x=diario["dia"], y=diario[tipo], name=tipo, line=dict(color=cor, width=2.5),
                                  fill="tozeroy", fillcolor=fill,
                                  hovertemplate=f"<b>{tipo}</b><br>%{{x}}<br>R$ %{{y:,.2f}}<extra></extra>"))
-        if tendencia:
-            x = np.arange(len(diario))
-            fig.add_trace(go.Scatter(x=diario["dia"], y=np.poly1d(np.polyfit(x, diario[tipo].values, 1))(x),
-                                     name=f"Tendência de {tipo.lower()}s", line=dict(color=cor, width=1.5, dash="dot")))
     estilo(fig, 280, yaxis=eixo_reais(), hovermode="x unified")
     st.plotly_chart(fig, use_container_width=True)
 
-def pizza(d, tipo, cores, col):
-    dados = d[d["tipo"] == tipo].groupby("categoria")["valor"].sum().reset_index()
-    if dados.empty:
-        col.info(f"Sem registros de {tipo.lower()}s."); return
-    fig = px.pie(dados, values="valor", names="categoria", hole=0.44, color_discrete_sequence=cores,
-                 title=f"{'📈' if tipo == 'Entrada' else '📉'} {tipo}s por categoria")
-    fig.update_traces(textposition="inside", textinfo="percent+label",
-                      hovertemplate="<b>%{label}</b><br>R$ %{value:,.2f}<br>%{percent}<extra></extra>")
-    fig.update_layout(height=320, margin=dict(l=0, r=0, t=36, b=0), showlegend=False, paper_bgcolor="rgba(0,0,0,0)")
-    col.plotly_chart(fig, use_container_width=True)
+def top_categorias(d, altura=250):
+    c1, c2 = st.columns(2)
+    for col, tipo, cor in [(c1, "Entrada", VERDE), (c2, "Saída", VERMELHO)]:
+        top = d[d["tipo"] == tipo].groupby("categoria")["valor"].sum().sort_values().tail(6).reset_index()
+        if top.empty: col.info(f"Sem dados de {tipo.lower()}s.")
+        else: col.plotly_chart(barras_h(top, "valor", "categoria", cor, altura, f"{tipo}s"), use_container_width=True)
 
 def barras_h(dados, x, y, cor, altura=240, titulo=None):
     fig = px.bar(dados, x=x, y=y, orientation="h", color_discrete_sequence=[cor],
                  labels={x: "", y: ""}, title=titulo)
     fig.update_traces(text=[fmt(v) for v in dados[x]], textposition="outside")
-    fig.update_layout(height=altura, margin=dict(l=0, r=80, t=36 if titulo else 8, b=0), showlegend=False,
+    fig.update_layout(height=altura, margin=dict(l=0, r=80, t=36 if titulo else 8, b=0), showlegend=False, font=FONTE,
                       plot_bgcolor="rgba(0,0,0,0)", paper_bgcolor="rgba(0,0,0,0)", xaxis=eixo_reais())
     return fig
 
@@ -314,7 +386,7 @@ def tabela_lancamentos(d):
     cols = [c for c in ["data", "descricao", "categoria", "tipo", "valor"] if c in d.columns]
     t = d[cols].sort_values("data", ascending=False).copy()
     t["data"] = t["data"].dt.strftime("%d/%m/%Y")
-    t["tipo"] = t["tipo"].map(lambda x: "✅ Entrada" if x == "Entrada" else "🔴 Saída")
+    t["tipo"] = t["tipo"].map(lambda x: "Entrada" if x == "Entrada" else "Saída")
     if "valor" in t.columns: t["valor"] = t["valor"].map(fmt)
     return t.reset_index(drop=True)
 
@@ -326,62 +398,45 @@ def aba_visao_geral(cliente, df, df_all):
     st.subheader("Fluxo de caixa diário")
     grafico_diario(df) if tem(cliente, "fluxo") else bloqueio("Fluxo de caixa diário", "Básico")
 
-    st.subheader("Para onde vai o dinheiro")
-    if tem(cliente, "pizza"):
-        c1, c2 = st.columns(2)
-        pizza(df, "Entrada", px.colors.sequential.Greens_r, c1)
-        pizza(df, "Saída", px.colors.sequential.Reds_r, c2)
-    else:
-        bloqueio("Composição por categoria", "Básico")
+    st.subheader("Onde mais entra e onde mais sai (top 6 categorias)")
+    top_categorias(df) if tem(cliente, "top") else bloqueio("Top categorias", "Básico")
 
-    st.subheader("Resumo mensal e saldo")
+    st.subheader("Resumo mensal")
     if not tem(cliente, "mensal"):
         bloqueio("Resumo mensal", "Profissional"); return
     st.caption("Considera todo o histórico da planilha, independente do período escolhido.")
     piv = df_all.groupby(["mes", "tipo"])["valor"].sum().unstack(fill_value=0).reset_index().sort_values("mes")
-    piv["Saldo"] = piv.get("Entrada", 0) - piv.get("Saída", 0)
-    fig = make_subplots(specs=[[{"secondary_y": True}]])
-    for tipo, cor in [("Entrada", VERDE), ("Saída", VERMELHO)]:
-        if tipo in piv.columns:
-            fig.add_trace(go.Bar(x=piv["mes"], y=piv[tipo], name=tipo, marker_color=cor, opacity=.85), secondary_y=False)
-    fig.add_trace(go.Scatter(x=piv["mes"], y=piv["Saldo"], name="Saldo", mode="lines+markers+text",
-                             line=dict(color=cliente["cor"], width=3, dash="dot"),
-                             text=[fmt(v) for v in piv["Saldo"]], textposition="top center",
-                             textfont=dict(size=10, color=cliente["cor"])), secondary_y=True)
-    estilo(fig, 320, barmode="group")
-    fig.update_yaxes(tickprefix="R$ ", gridcolor="#f1f5f9", secondary_y=False)
-    fig.update_yaxes(tickprefix="R$ ", showgrid=False, secondary_y=True)
+    ent, sai = piv.get("Entrada", 0), piv.get("Saída", 0)
+    tipos = [t for t in ("Entrada", "Saída") if t in piv.columns]
+    longo = piv.melt(id_vars="mes", value_vars=tipos, var_name="tipo", value_name="valor")
+    fig = px.bar(longo, x="mes", y="valor", color="tipo", barmode="group",
+                 color_discrete_map={"Entrada": VERDE, "Saída": VERMELHO}, labels={"valor": "", "mes": "", "tipo": ""})
+    estilo(fig, 300, yaxis=eixo_reais())
     st.plotly_chart(fig, use_container_width=True)
+    tab = pd.DataFrame({"Mês": piv["mes"], "Entradas": ent, "Saídas": sai, "Saldo": ent - sai})
+    for c in ("Entradas", "Saídas", "Saldo"): tab[c] = tab[c].map(fmt)
+    st.dataframe(tab, use_container_width=True, hide_index=True)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
 #  ABA 2 — CATEGORIAS E DRE
 # ══════════════════════════════════════════════════════════════════════════════
 def aba_categorias_dre(cliente, df, ini, fim):
-    if tem(cliente, "barras"):
-        st.subheader("Entradas vs saídas por categoria")
-        barras_categoria(df)
-    if tem(cliente, "top"):
-        st.subheader("Top 6 categorias")
-        c1, c2 = st.columns(2)
-        for col, tipo, cor in [(c1, "Entrada", VERDE), (c2, "Saída", VERMELHO)]:
-            top = df[df["tipo"] == tipo].groupby("categoria")["valor"].sum().sort_values().tail(6).reset_index()
-            if top.empty: col.info(f"Sem dados de {tipo.lower()}s.")
-            else: col.plotly_chart(barras_h(top, "valor", "categoria", cor, 250, f"{tipo}s"), use_container_width=True)
-    if not (tem(cliente, "barras") or tem(cliente, "top")):
-        bloqueio("Análise por categoria", "Profissional")
+    st.subheader("Entradas vs saídas por categoria")
+    if tem(cliente, "barras"): barras_categoria(df)
+    else: bloqueio("Entradas vs saídas por categoria", "Profissional")
 
     st.subheader("DRE simplificado")
     if not tem(cliente, "dre"):
         bloqueio("DRE simplificado", "Profissional"); return
-    st.caption(f"Período: {ini.strftime('%d/%m/%Y')} → {fim.strftime('%d/%m/%Y')}")
+    st.caption(f"Período: {ini.strftime('%d/%m/%Y')} a {fim.strftime('%d/%m/%Y')}")
     receita = somar(df, "Entrada")
     desp = df[df["tipo"] == "Saída"].groupby("categoria")["valor"].sum().sort_values(ascending=False)
     resultado = receita - desp.sum()
     c1, c2, c3 = st.columns(3)
-    kpi(c1, "green", "💰 Receita bruta", fmt(receita), "total de entradas")
-    kpi(c2, "red", "📉 Total de despesas", fmt(desp.sum()), f"{len(desp)} categorias")
-    kpi(c3, "blue" if resultado >= 0 else "red", "📊 Resultado líquido", fmt(resultado),
+    kpi(c1, "green", "Receita bruta", fmt(receita), "total de entradas")
+    kpi(c2, "red", "Total de despesas", fmt(desp.sum()), f"{len(desp)} categorias")
+    kpi(c3, "blue" if resultado >= 0 else "red", "Resultado líquido", fmt(resultado),
         f"margem de {resultado / receita * 100:.1f}%" if receita else "—")
     if desp.empty:
         st.info("Nenhuma despesa registrada no período."); return
@@ -410,23 +465,23 @@ def aba_mes_atual(cliente, df_all, meta, alerta_pct, hoje):
     total_dias = calendar.monthrange(hoje.year, hoje.month)[1]
 
     if tem(cliente, "alertas") and ent_m > 0 and sai_m / ent_m * 100 >= alerta_pct:
-        banner("linear-gradient(135deg,#7f1d1d,#ef4444)", "⚠️ Alerta de saídas",
+        banner("perigo", "Alerta de saídas",
                f"As saídas do mês já são {sai_m / ent_m * 100:.1f}% das entradas (limite: {alerta_pct}%).")
 
     st.subheader("Hoje")
     ent_h, sai_h = somar(d_hoje, "Entrada"), somar(d_hoje, "Saída")
     c1, c2, c3 = st.columns(3)
-    kpi(c1, "green", "📈 Entradas hoje", fmt(ent_h), f"{qtd(d_hoje, 'Entrada')} lançamentos")
-    kpi(c2, "red", "📉 Saídas hoje", fmt(sai_h), f"{qtd(d_hoje, 'Saída')} lançamentos")
-    kpi(c3, "blue" if ent_h >= sai_h else "red", "💼 Saldo hoje", fmt(ent_h - sai_h),
-        "✅ Dia positivo" if ent_h >= sai_h else "⚠️ Dia negativo")
+    kpi(c1, "green", "Entradas hoje", fmt(ent_h), f"{qtd(d_hoje, 'Entrada')} lançamentos")
+    kpi(c2, "red", "Saídas hoje", fmt(sai_h), f"{qtd(d_hoje, 'Saída')} lançamentos")
+    kpi(c3, "blue" if ent_h >= sai_h else "red", "Saldo hoje", fmt(ent_h - sai_h),
+        "Dia positivo" if ent_h >= sai_h else "Dia negativo")
 
     if tem(cliente, "meta") and meta > 0:
         st.subheader("Meta de faturamento do mês")
         prog = ent_m / meta * 100
-        cor = VERDE if prog >= 100 else "#f59e0b" if prog >= 60 else VERMELHO
-        st.markdown(f"**{fmt(ent_m)}** de {fmt(meta)}" + barra(prog, cor), unsafe_allow_html=True)
-        st.caption("✅ Meta atingida!" if prog >= 100 else f"Faltam {fmt(meta - ent_m)} para a meta")
+        cor = VERDE if prog >= 100 else AMBAR if prog >= 60 else VERMELHO
+        st.markdown(f"<div class='meta-linha'><b>{fmt(ent_m)}</b> de {fmt(meta)}</div>" + barra(prog, cor), unsafe_allow_html=True)
+        st.caption("Meta atingida!" if prog >= 100 else f"Faltam {fmt(meta - ent_m)} para a meta")
 
     if tem(cliente, "dias_positivo"):
         st.subheader("Projeção para o fim do mês")
@@ -434,10 +489,10 @@ def aba_mes_atual(cliente, df_all, meta, alerta_pct, hoje):
         me, ms = ent_m / passados, sai_m / passados
         saldo_p = (me - ms) * total_dias
         c1, c2, c3 = st.columns(3)
-        kpi(c1, "orange", "📆 Dias restantes", total_dias - passados, f"de {total_dias} dias no mês")
-        kpi(c2, "purple", "📈 Entradas previstas", fmt(me * total_dias), f"média {fmt(me)}/dia")
-        kpi(c3, "blue" if saldo_p >= 0 else "red", "💼 Saldo previsto", fmt(saldo_p),
-            "✅ Mês positivo" if saldo_p >= 0 else "⚠️ Risco de fechar negativo")
+        kpi(c1, "orange", "Dias restantes", total_dias - passados, f"de {total_dias} dias no mês")
+        kpi(c2, "purple", "Entradas previstas", fmt(me * total_dias), f"média {fmt(me)}/dia")
+        kpi(c3, "blue" if saldo_p >= 0 else "red", "Saldo previsto", fmt(saldo_p),
+            "Mês positivo" if saldo_p >= 0 else "Risco de fechar negativo")
 
     if tem(cliente, "comparativo"):
         st.subheader("Este mês vs mês anterior")
@@ -455,19 +510,19 @@ def aba_mes_atual(cliente, df_all, meta, alerta_pct, hoje):
         ent_s, sai_s, ent_sa = somar(d_sem, "Entrada"), somar(d_sem, "Saída"), somar(d_sem_ant, "Entrada")
         v = (ent_s - ent_sa) / ent_sa * 100 if ent_sa else 0
         c1, c2, c3 = st.columns(3)
-        kpi(c1, "green", "📈 Entradas", fmt(ent_s), f"{v:+.1f}% vs semana anterior")
-        kpi(c2, "red", "📉 Saídas", fmt(sai_s), f"{qtd(d_sem, 'Saída')} lançamentos")
-        kpi(c3, "blue" if ent_s >= sai_s else "red", "💼 Saldo", fmt(ent_s - sai_s),
-            "✅ Semana positiva" if ent_s >= sai_s else "⚠️ Semana negativa")
+        kpi(c1, "green", "Entradas", fmt(ent_s), f"{v:+.1f}% vs semana anterior")
+        kpi(c2, "red", "Saídas", fmt(sai_s), f"{qtd(d_sem, 'Saída')} lançamentos")
+        kpi(c3, "blue" if ent_s >= sai_s else "red", "Saldo", fmt(ent_s - sai_s),
+            "Semana positiva" if ent_s >= sai_s else "Semana negativa")
 
     if tem(cliente, "ponto_equilibrio"):
         st.subheader("Ponto de equilíbrio do mês")
         cob = min(ent_m / sai_m * 100, 100) if sai_m else 100
         c1, c2, c3 = st.columns(3)
-        kpi(c1, "red", "📉 Saídas do mês (a cobrir)", fmt(sai_m))
-        kpi(c2, "green", "📈 Entradas do mês", fmt(ent_m),
-            "✅ Equilíbrio atingido!" if ent_m >= sai_m else f"Faltam {fmt(sai_m - ent_m)}")
-        kpi(c3, "blue" if cob >= 100 else "orange", "📊 Cobertura", f"{cob:.0f}%", "das saídas cobertas")
+        kpi(c1, "red", "Saídas do mês (a cobrir)", fmt(sai_m))
+        kpi(c2, "green", "Entradas do mês", fmt(ent_m),
+            "Equilíbrio atingido!" if ent_m >= sai_m else f"Faltam {fmt(sai_m - ent_m)}")
+        kpi(c3, "blue" if cob >= 100 else "orange", "Cobertura", f"{cob:.0f}%", "das saídas cobertas")
 
     if tem(cliente, "orcamento_categoria"):
         st.subheader("Orçamento por categoria (saídas do mês)")
@@ -475,7 +530,7 @@ def aba_mes_atual(cliente, df_all, meta, alerta_pct, hoje):
         if not cats:
             st.info("Nenhuma categoria de saída no mês para definir orçamento.")
         else:
-            with st.expander("⚙️ Definir orçamento por categoria"):
+            with st.expander("Definir orçamento por categoria"):
                 st.caption("Os valores valem só durante esta sessão.")
                 for cat in cats:
                     st.number_input(f"{cat} (R$)", min_value=0, step=100, key=f"orc_{cat}")
@@ -484,59 +539,36 @@ def aba_mes_atual(cliente, df_all, meta, alerta_pct, hoje):
                 orc, g = st.session_state.get(f"orc_{cat}", 0), gasto.get(cat, 0)
                 if orc > 0:
                     p = g / orc * 100
-                    cor = VERMELHO if p >= 100 else "#f59e0b" if p >= 80 else VERDE
+                    cor = VERMELHO if p >= 100 else AMBAR if p >= 80 else VERDE
                     st.markdown(f"<div class='item'><div class='item-head'>{cat}<span>{fmt(g)} de {fmt(orc)}</span></div>"
                                 f"{barra(p, cor)}</div>", unsafe_allow_html=True)
                 else:
-                    st.markdown(f"<div class='item'>💤 <b>{cat}</b> — sem orçamento (gasto atual: {fmt(g)})</div>",
+                    st.markdown(f"<div class='item'><b>{cat}</b> — sem orçamento (gasto atual: {fmt(g)})</div>",
                                 unsafe_allow_html=True)
 
-    if tem(cliente, "tendencia"):
-        st.subheader("Tendência do mês")
-        if d_mes["dia"].nunique() >= 3: grafico_diario(d_mes, tendencia=True)
-        else: st.info("Precisa de pelo menos 3 dias com lançamentos no mês.")
-
 
 # ══════════════════════════════════════════════════════════════════════════════
-#  ABA 4 — ANÁLISES (Empresarial): ticket médio, previsão, filiais
+#  ABA 4 — ANÁLISES (Empresarial): previsão e filiais
 # ══════════════════════════════════════════════════════════════════════════════
 def aba_analises(cliente, df, df_all, ini, fim, hoje):
-    if not any(tem(cliente, r) for r in ("ticket_medio", "previsao", "filiais")):
-        bloqueio("Análises avançadas (ticket médio, previsão, filiais)", "Empresarial"); return
-
-    if tem(cliente, "ticket_medio"):
-        st.subheader("Ticket médio por dia")
-        t = df[df["tipo"] == "Entrada"].groupby("dia").agg(total=("valor", "sum"), qtd=("valor", "count")).reset_index()
-        if t.empty: st.info("Sem entradas no período.")
-        else:
-            t["ticket"] = t["total"] / t["qtd"]
-            fig = go.Figure()
-            fig.add_trace(go.Bar(x=t["dia"], y=t["total"], name="Total de entradas", marker_color=VERDE, opacity=.6))
-            fig.add_trace(go.Scatter(x=t["dia"], y=t["ticket"], name="Ticket médio", mode="lines+markers", yaxis="y2",
-                                     line=dict(color="#f59e0b", width=2.5),
-                                     hovertemplate="<b>Ticket médio</b><br>%{x}<br>R$ %{y:,.2f}<extra></extra>"))
-            estilo(fig, 280, yaxis=eixo_reais(), yaxis2=dict(tickprefix="R$ ", overlaying="y", side="right", showgrid=False))
-            st.plotly_chart(fig, use_container_width=True)
-            st.caption(f"Ticket médio do período: **{fmt(t['ticket'].mean())}**")
+    if not any(tem(cliente, r) for r in ("previsao", "filiais")):
+        bloqueio("Análises avançadas (previsão, filiais)", "Empresarial"); return
 
     if tem(cliente, "previsao"):
         st.subheader("Previsão de caixa — próximos 30 dias")
-        if len(df_all) < 7: st.info("Precisa de pelo menos 7 lançamentos para gerar a previsão.")
+        if len(df_all) < 7:
+            st.info("Precisa de pelo menos 7 lançamentos para gerar a previsão.")
         else:
             janela = max(min(30, (hoje - df_all["dia"].min()).days + 1), 1)
             rec = df_all[df_all["dia"] > hoje - timedelta(days=janela)]
             me, ms = somar(rec, "Entrada") / janela, somar(rec, "Saída") / janela
-            datas = [hoje + timedelta(days=i) for i in range(1, 31)]
-            acum = [(me - ms) * (i + 1) for i in range(30)]
+            saldo30 = (me - ms) * 30
             c1, c2, c3 = st.columns(3)
-            kpi(c1, "green", "📈 Entradas/dia (média)", fmt(me), f"últimos {janela} dias")
-            kpi(c2, "red", "📉 Saídas/dia (média)", fmt(ms), f"últimos {janela} dias")
-            kpi(c3, "blue" if acum[-1] >= 0 else "red", "💼 Saldo em 30 dias", fmt(acum[-1]), "projeção")
-            fig = go.Figure(go.Scatter(x=datas, y=acum, name="Saldo acumulado previsto", fill="tozeroy",
-                                       line=dict(color=cliente["cor"], width=3)))
-            estilo(fig, 260, yaxis=eixo_reais(), hovermode="x unified")
-            st.plotly_chart(fig, use_container_width=True)
-            st.caption("Projeção linear pela média recente, sem sazonalidade. Valores aproximados.")
+            kpi(c1, "green", "Entradas por dia (média)", fmt(me), f"últimos {janela} dias")
+            kpi(c2, "red", "Saídas por dia (média)", fmt(ms), f"últimos {janela} dias")
+            kpi(c3, "blue" if saldo30 >= 0 else "red", "Saldo previsto em 30 dias", fmt(saldo30),
+                "Deve sobrar" if saldo30 >= 0 else "Deve faltar")
+            st.caption("Estimativa simples: mantém a média recente por mais 30 dias, sem considerar sazonalidade.")
 
     if tem(cliente, "filiais"):
         st.subheader("Comparativo entre filiais")
@@ -552,12 +584,12 @@ def aba_analises(cliente, df, df_all, ini, fim, hoje):
                 dados[nome] = {"entradas": somar(f, "Entrada"), "saidas": somar(f, "Saída"), "registros": len(f)}
             except Exception:
                 sem_planilha.append(nome)
-        if sem_planilha: st.caption(f"⚠️ Sem planilha válida: {', '.join(sem_planilha)}")
+        if sem_planilha: st.caption(f"Sem planilha válida: {', '.join(sem_planilha)}")
         if not dados: return
         for d in dados.values(): d["saldo"] = d["entradas"] - d["saidas"]
         for col, (nome, d) in zip(st.columns(len(dados)), dados.items()):
-            kpi(col, "green" if d["saldo"] >= 0 else "red", f"🏢 {nome}", fmt(d["saldo"]),
-                f"↑ {fmt(d['entradas'])} | ↓ {fmt(d['saidas'])}")
+            kpi(col, "green" if d["saldo"] >= 0 else "red", f"{nome}", fmt(d["saldo"]),
+                f"{fmt(d['entradas'])} | {fmt(d['saidas'])}")
         nomes = list(dados)
         fig = go.Figure()
         fig.add_trace(go.Bar(name="Entradas", x=nomes, y=[dados[n]["entradas"] for n in nomes], marker_color=VERDE))
@@ -565,7 +597,7 @@ def aba_analises(cliente, df, df_all, ini, fim, hoje):
         estilo(fig, 300, barmode="group", yaxis=eixo_reais())
         st.plotly_chart(fig, use_container_width=True)
         melhor = max(dados, key=lambda n: dados[n]["saldo"])
-        st.success(f"🏆 Melhor filial no período: **{melhor}** (saldo {fmt(dados[melhor]['saldo'])})")
+        st.success(f"Melhor filial no período: **{melhor}** (saldo {fmt(dados[melhor]['saldo'])})")
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -576,13 +608,13 @@ def aba_contas(cliente, usuario, entradas, hoje):
     if not tem(cliente, "lembretes"):
         bloqueio("Lembretes de pagamentos", "Profissional")
     else:
-        with st.expander("➕ Cadastrar novo pagamento futuro"):
+        with st.expander("Cadastrar novo pagamento futuro"):
             with st.form("novo_pagamento", clear_on_submit=True):
                 a, b, c = st.columns(3)
                 desc = a.text_input("Descrição", placeholder="Ex: Aluguel, Fornecedor...")
                 valor = b.number_input("Valor (R$)", min_value=0.0, step=50.0, format="%.2f")
                 venc = c.date_input("Vencimento", min_value=hoje)
-                if st.form_submit_button("💾 Salvar lembrete", use_container_width=True, type="primary"):
+                if st.form_submit_button("Salvar lembrete", use_container_width=True, type="primary"):
                     if desc and valor > 0:
                         if adicionar(ARQ_LEMBRETES, usuario, {"descricao": desc, "valor": valor,
                                                               "vencimento": venc.isoformat()}):
@@ -593,12 +625,12 @@ def aba_contas(cliente, usuario, entradas, hoje):
         if not lembretes: st.info("Nenhum pagamento cadastrado.")
         for p in sorted(lembretes, key=lambda x: x["vencimento"]):
             dias = (p["vencimento"] - hoje).days
-            status = ("Vencido" if dias < 0 else "🔴 Vence hoje" if dias == 0
-                      else f"⚠️ {dias}d" if dias <= 3 else f"🟢 {dias}d")
+            status = (("Vencido", "mudo") if dias < 0 else ("Vence hoje", "perigo") if dias == 0
+                      else (f"{dias} dias", "atencao") if dias <= 3 else (f"{dias} dias", "ok"))
             c1, c2, c3, c4, c5 = st.columns([3, 2, 2, 2, 1])
             c1.write(f"**{p['descricao']}**"); c2.write(p["vencimento"].strftime("%d/%m/%Y"))
-            c3.write(fmt(p["valor"])); c4.write(status)
-            if c5.button("🗑️", key=f"del_l_{p['id']}", help="Remover") and remover(ARQ_LEMBRETES, usuario, p["id"]):
+            c3.write(fmt(p["valor"])); c4.markdown(chip(*status), unsafe_allow_html=True)
+            if c5.button("", key=f"del_l_{p['id']}", help="Remover") and remover(ARQ_LEMBRETES, usuario, p["id"]):
                 st.rerun()
 
     st.subheader("A receber — inadimplência")
@@ -607,22 +639,22 @@ def aba_contas(cliente, usuario, entradas, hoje):
     inad = itens(ARQ_INAD, usuario)
     total = sum(i["valor"] for i in inad)
     c1, c2 = st.columns(2)
-    kpi(c1, "red", "⚠️ Total em aberto", fmt(total), f"{len(inad)} entradas não recebidas")
-    kpi(c2, "slate", "📊 % do faturamento", pct(total, entradas), "em risco no período")
-    with st.expander("➕ Adicionar entrada não recebida"):
+    kpi(c1, "red", "Total em aberto", fmt(total), f"{len(inad)} entradas não recebidas")
+    kpi(c2, "slate", "% do faturamento", pct(total, entradas), "em risco no período")
+    with st.expander("Adicionar entrada não recebida"):
         with st.form("nova_inad", clear_on_submit=True):
             a, b, c = st.columns(3)
             desc = a.text_input("Cliente/descrição", placeholder="Ex: João Silva")
             valor = b.number_input("Valor (R$)", min_value=0.0, step=50.0, format="%.2f")
             venc = c.date_input("Vencimento")
-            if st.form_submit_button("➕ Adicionar", use_container_width=True) and desc and valor > 0:
+            if st.form_submit_button("Adicionar", use_container_width=True) and desc and valor > 0:
                 if adicionar(ARQ_INAD, usuario, {"desc": desc, "valor": valor, "data": venc.isoformat()}):
                     st.rerun()
     for i in inad:
         c1, c2, c3, c4 = st.columns([3, 2, 2, 1])
         c1.write(f"**{i['desc']}**"); c2.write(date.fromisoformat(i["data"]).strftime("%d/%m/%Y"))
         c3.write(fmt(i["valor"]))
-        if c4.button("✅", key=f"rec_{i['id']}", help="Marcar como recebido") and remover(ARQ_INAD, usuario, i["id"]):
+        if c4.button("", key=f"rec_{i['id']}", help="Marcar como recebido") and remover(ARQ_INAD, usuario, i["id"]):
             st.rerun()
 
 
@@ -681,10 +713,10 @@ def aba_lancamentos_relatorios(cliente, df, ini, fim):
         else:
             e, s = somar(d, "Entrada"), somar(d, "Saída")
             c1, c2, c3 = st.columns(3)
-            kpi(c1, "green", "📈 Entradas filtradas", fmt(e)); kpi(c2, "red", "📉 Saídas filtradas", fmt(s))
-            kpi(c3, "blue", "💼 Saldo filtrado", fmt(e - s))
+            kpi(c1, "green", "Entradas filtradas", fmt(e)); kpi(c2, "red", "Saídas filtradas", fmt(s))
+            kpi(c3, "blue", "Saldo filtrado", fmt(e - s))
             barras_categoria(d, key="chart_rel")
-            st.download_button("⬇️ Baixar relatório filtrado (CSV)", use_container_width=True,
+            st.download_button("Baixar relatório filtrado (CSV)", use_container_width=True,
                                data=tabela_lancamentos(d).to_csv(index=False).encode("utf-8-sig"),
                                file_name=f"relatorio_filtrado_{datetime.now():%Y%m%d}.csv", mime="text/csv",
                                key="dl_rel")
@@ -692,92 +724,40 @@ def aba_lancamentos_relatorios(cliente, df, ini, fim):
     st.subheader("Relatório em PDF")
     if not tem(cliente, "pdf"):
         bloqueio("Exportar relatório em PDF", "Empresarial"); return
-    if st.button("📥 Gerar relatório em PDF", use_container_width=True, type="primary"):
+    if st.button("Gerar relatório em PDF", use_container_width=True, type="primary"):
         try: st.session_state["pdf_bytes"] = gerar_pdf(cliente, df, ini, fim)
         except ImportError: st.info("Para ativar o PDF, adicione `fpdf2` no `requirements.txt`.")
     if "pdf_bytes" in st.session_state:   # guardado na sessão para o botão de baixar não sumir no rerun
-        st.download_button("⬇️ Baixar PDF", data=st.session_state["pdf_bytes"], use_container_width=True,
+        st.download_button("Baixar PDF", data=st.session_state["pdf_bytes"], use_container_width=True,
                            file_name=f"relatorio_{datetime.now():%Y%m%d}.pdf", mime="application/pdf")
 
 
-# ══════════════════════════════════════════════════════════════════════════════
-#  ABA 7 — EXTRATO E ANEXOS
-# ══════════════════════════════════════════════════════════════════════════════
-def ler_extrato(arquivo):
-    if arquivo.name.lower().endswith(".ofx"):
-        try: from ofxparse import OfxParser
-        except ImportError:
-            st.info("Para importar OFX, adicione `ofxparse` no `requirements.txt`."); return None
-        linhas = [{"data": pd.to_datetime(t.date).tz_localize(None), "descricao": t.memo or t.payee or "Sem descrição",
-                   "categoria": "A categorizar", "tipo": "Entrada" if float(t.amount) >= 0 else "Saída",
-                   "valor": abs(float(t.amount))}
-                  for conta in OfxParser.parse(arquivo).accounts for t in conta.statement.transactions]
-        return pd.DataFrame(linhas)
-    df = _normalizar(pd.read_csv(arquivo, sep=None, engine="python"))   # detecta ; ou ,
-    if "data" in df.columns: df["data"] = pd.to_datetime(df["data"], dayfirst=True, errors="coerce")
-    if "valor" in df.columns: df["valor"] = _valor_br(df["valor"])
-    if "tipo" not in df.columns and "valor" in df.columns:
-        df["tipo"] = np.where(df["valor"] >= 0, "Entrada", "Saída"); df["valor"] = df["valor"].abs()
-    if "categoria" not in df.columns: df["categoria"] = "A categorizar"
-    return df
-
-def aba_extrato_anexos(cliente, usuario, df):
-    st.subheader("Importar extrato bancário (CSV / OFX)")
-    if not tem(cliente, "importar_extrato"):
-        bloqueio("Importar extrato bancário", "Profissional")
+def hero(cliente, df, ini, fim):
+    """Resumo em linguagem simples + régua do caixa: quanto do que entrou já saiu."""
+    ent, sai = somar(df, "Entrada"), somar(df, "Saída")
+    saldo = ent - sai
+    de = max(ini, df["dia"].min())
+    usado = 100.0 if (ent <= 0 and sai > 0) else min(sai / ent * 100, 100) if ent > 0 else 0.0
+    ponto_c, ponto_j = '<i class="pt" style="background:var(--coral)"></i>', '<i class="pt" style="background:var(--jade)"></i>'
+    if saldo >= 0:
+        titulo = f"Seu caixa está no azul: sobraram {fmt(saldo)} no período."
+        resto = f" ({pct(sai, ent)} do que entrou)" if ent > 0 else ""
+        leg_esq = f"<span>{ponto_c}Já saiu <b>{fmt(sai)}</b>{resto}</span>"
+        leg_dir = f"<span>{ponto_j}Sobra <b>{fmt(saldo)}</b></span>"
     else:
-        st.caption("Envie o extrato para organizar aqui e baixe o CSV já formatado para colar na planilha do CaixaViva.")
-        arq = st.file_uploader("Extrato (.csv ou .ofx)", type=["csv", "ofx", "txt"], key="uploader_extrato")
-        if arq is not None:
-            try:
-                imp = ler_extrato(arq)
-                if imp is not None:
-                    imp = imp.dropna(subset=["data"]) if "data" in imp.columns else imp.iloc[0:0]
-                    if imp.empty: st.warning("Não foi possível identificar lançamentos válidos no arquivo.")
-                    else:
-                        e, s = somar(imp, "Entrada"), somar(imp, "Saída")
-                        st.success(f"✅ {len(imp)} lançamentos lidos.")
-                        c1, c2, c3 = st.columns(3)
-                        kpi(c1, "green", "📈 Entradas no arquivo", fmt(e)); kpi(c2, "red", "📉 Saídas no arquivo", fmt(s))
-                        kpi(c3, "blue", "💼 Saldo do arquivo", fmt(e - s))
-                        pronto = tabela_lancamentos(imp)
-                        st.dataframe(pronto, use_container_width=True, height=300)
-                        csv = imp[[c for c in ["data", "descricao", "categoria", "tipo", "valor"] if c in imp.columns]].copy()
-                        csv["data"] = csv["data"].dt.strftime("%d/%m/%Y")
-                        st.download_button("⬇️ Baixar CSV pronto para colar na planilha", use_container_width=True,
-                                           data=csv.to_csv(index=False).encode("utf-8-sig"),
-                                           file_name=f"extrato_importado_{datetime.now():%Y%m%d_%H%M}.csv",
-                                           mime="text/csv", key="dl_extrato")
-            except Exception as e:
-                st.error("Erro ao ler o arquivo. Confira o formato e tente novamente."); st.code(str(e))
-
-    st.subheader("Anexos de lançamentos")
-    if not tem(cliente, "anexos"):
-        bloqueio("Anexos de lançamentos", "Profissional"); return
-    st.caption("Vincule o link de um comprovante (Drive, Dropbox...) a um lançamento. Só o link é guardado.")
-    anexos = itens(ARQ_ANEXOS, usuario)
-    recentes = df.sort_values("data", ascending=False).head(50)
-    rotulos = [f"{r['data']:%d/%m/%Y} — {r.get('descricao', '')} — {fmt(r['valor'])}" for _, r in recentes.iterrows()]
-    with st.expander("➕ Anexar comprovante a um lançamento", expanded=not anexos):
-        if not rotulos: st.info("Nenhum lançamento no período para anexar.")
-        else:
-            with st.form("novo_anexo", clear_on_submit=True):
-                escolha = st.selectbox("Lançamento", rotulos)
-                nome = st.text_input("Nome do anexo", placeholder="Ex: Nota fiscal 1234")
-                link = st.text_input("Link do comprovante", placeholder="https://drive.google.com/...")
-                if st.form_submit_button("💾 Salvar anexo", use_container_width=True, type="primary"):
-                    if link.startswith("http"):
-                        if adicionar(ARQ_ANEXOS, usuario, {"lancamento": escolha, "url": link, "nome": nome or "Anexo"}):
-                            st.rerun()
-                    else:
-                        st.warning("Cole um link válido (começando com http).")
-    if not anexos: st.info("Nenhum anexo cadastrado ainda.")
-    for a in sorted(anexos, key=lambda x: x["id"], reverse=True):
-        c1, c2 = st.columns([9, 1])
-        c1.markdown(f'<div class="item"><div class="item-head">📄 {a["nome"]}</div>'
-                    f'<a href="{a["url"]}" target="_blank">🔗 {a["lancamento"]}</a></div>', unsafe_allow_html=True)
-        if c2.button("🗑️", key=f"del_a_{a['id']}", help="Remover") and remover(ARQ_ANEXOS, usuario, a["id"]):
-            st.rerun()
+        titulo = f"Seu caixa está no vermelho: faltaram {fmt(-saldo)} no período."
+        leg_esq = f"<span>{ponto_c}Saiu <b>{fmt(sai)}</b>, mais do que os <b>{fmt(ent)}</b> que entraram</span>"
+        leg_dir = ""
+    aria = f"Das entradas, {usado:.0f}% já saíram"
+    stats = (stat_html("green", "Entradas", fmt(ent), f"{qtd(df, 'Entrada')} lançamentos")
+             + stat_html("red", "Saídas", fmt(sai), f"{qtd(df, 'Saída')} lançamentos")
+             + stat_html("blue" if saldo >= 0 else "red", "Saldo", fmt(saldo), "entradas menos saídas"))
+    st.markdown(
+        f'<div class="hero"><div class="hero-titulo">{titulo}</div>'
+        f'<div class="hero-sub">{cliente["nome"]}, de {de:%d/%m/%Y} a {fim:%d/%m/%Y}.</div>'
+        f'<div class="regua" role="img" aria-label="{aria}"><div class="regua-saiu" style="width:{usado:.1f}%"></div></div>'
+        f'<div class="regua-leg">{leg_esq}{leg_dir}</div><div class="hero-stats">{stats}</div></div>',
+        unsafe_allow_html=True)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -788,51 +768,39 @@ def dashboard(cliente, usuario, ini, fim, meta, alerta_pct):
     try:
         df_all = load_data(cliente["sheet_url"])
     except Exception as e:
-        st.error("Erro ao carregar a planilha. Verifique se ela está com acesso público.")
+        st.error("Não foi possível carregar a planilha. Confira se ela está com acesso público.")
         st.code(str(e)); return
 
-    st.title("📊 Dashboard de Caixa")
-    st.caption(f"{cliente['nome']}  •  {ini.strftime('%d/%m/%Y')} → {fim.strftime('%d/%m/%Y')}  •  "
-               f"atualizado às {datetime.now():%H:%M:%S}")
     if cliente.get("admin"):
-        with st.expander("🔍 Diagnóstico dos dados (admin)"):
+        with st.expander("Diagnóstico dos dados (admin)"):
             st.write(f"Linhas: `{len(df_all)}` | Colunas: `{list(df_all.columns)}` | "
                      f"Tipos: `{df_all['tipo'].unique().tolist()}`")
             st.dataframe(df_all.head(5))
 
     df = df_all[(df_all["dia"] >= ini) & (df_all["dia"] <= fim)].copy()
     if df.empty:
-        st.warning("Nenhum registro no período. Adicione dados na planilha ou escolha outro período."); return
+        st.warning("Nenhum lançamento neste período. Escolha outro período ou adicione dados na planilha."); return
 
-    if tem(cliente, "lembretes"):   # vencimentos próximos no topo, onde não passam despercebidos
+    hero(cliente, df, ini, fim)
+
+    if tem(cliente, "lembretes"):   # vencimentos próximos aparecem logo abaixo do resumo
         for p in lembretes_do(usuario):
             dias = (p["vencimento"] - hoje).days
             if 0 <= dias <= 3:
-                titulo, cor = (("⚠️ Vence hoje", "#991b1b") if dias == 0 else ("⚠️ Vence amanhã", "#92400e") if dias == 1
-                               else (f"🔔 Vence em {dias} dias", "#1e40af"))
-                banner(cor, titulo, p["descricao"], fmt(p["valor"]))
-
-    ent, sai = somar(df, "Entrada"), somar(df, "Saída")
-    saldo = ent - sai
-    st.markdown(f"No período você **recebeu {fmt(ent)}** e **gastou {fmt(sai)}**: "
-                f"{'sobraram' if saldo >= 0 else 'faltaram'} **{fmt(abs(saldo))}**.")
-    c1, c2, c3, c4 = st.columns(4)
-    kpi(c1, "green", "📈 Entradas", fmt(ent), f"{qtd(df, 'Entrada')} lançamentos")
-    kpi(c2, "red", "📉 Saídas", fmt(sai), f"{qtd(df, 'Saída')} lançamentos")
-    kpi(c3, "blue" if saldo >= 0 else "red", "💼 Saldo (entradas − saídas)", fmt(saldo),
-        "✅ Positivo" if saldo >= 0 else "⚠️ Negativo")
-    kpi(c4, "slate", "🧮 Gasto sobre entradas", pct(sai, ent), f"{len(df)} registros no período")
+                titulo, tom = (("Vence hoje", "perigo") if dias == 0 else ("Vence amanhã", "atencao") if dias == 1
+                               else (f"Vence em {dias} dias", "info"))
+                banner(tom, p["descricao"], titulo, fmt(p["valor"]))
     st.write("")
+    ent = somar(df, "Entrada")
 
-    abas = st.tabs(["📊 Visão geral", "🗂️ Categorias e DRE", "💎 Mês atual", "🔍 Análises",
-                    "💳 Contas", "🧾 Lançamentos e relatórios", "📥 Extrato e anexos"])
+    abas = st.tabs(["Visão geral", "Categorias e DRE", "Mês atual", "Análises",
+                    "Contas", "Lançamentos e relatórios"])
     with abas[0]: aba_visao_geral(cliente, df, df_all)
     with abas[1]: aba_categorias_dre(cliente, df, ini, fim)
     with abas[2]: aba_mes_atual(cliente, df_all, meta, alerta_pct, hoje)
     with abas[3]: aba_analises(cliente, df, df_all, ini, fim, hoje)
     with abas[4]: aba_contas(cliente, usuario, ent, hoje)
     with abas[5]: aba_lancamentos_relatorios(cliente, df, ini, fim)
-    with abas[6]: aba_extrato_anexos(cliente, usuario, df)
 
 
 inject_css()
