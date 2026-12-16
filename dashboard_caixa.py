@@ -107,7 +107,7 @@ def tem(cliente, recurso): return recurso in PLANOS.get(cliente.get("plano", "ba
 # ══════════════════════════════════════════════════════════════════════════════
 #  ESTILO E COMPONENTES
 # ══════════════════════════════════════════════════════════════════════════════
-TINTA, AMBAR, GRADE = "#17233B", "#E8A317", "#E6EAED"
+TINTA, AMBAR, GRADE = "#FFFFFF", "#E8A317", "#303030"
 FONTE = dict(family="Albert Sans, system-ui, sans-serif", color=TINTA, size=13)
 TONS = {"green": "var(--jade)", "red": "var(--coral)", "blue": "var(--acento)", "slate": "#98A5B1",
         "purple": "var(--acento)", "orange": "var(--ambar)"}
@@ -194,53 +194,95 @@ section[data-testid="stSidebar"]{background:var(--sup);border-right:1px solid va
 .stApp .login-art h1{font-size:2.4rem;line-height:1.1;font-weight:800;margin:0 0 14px;max-width:16ch}
 .stApp .login-art p,.stApp .login-art .regua-leg{color:#C5D0DB}
 .stApp .login-art .regua{background:var(--jade);margin-top:22px}
-/* Correção de tema para o Streamlit Cloud */
+/* Tema escuro: fundo preto e textos brancos */
 :root{
-  color-scheme:light !important;
-  --text-color:#17233B !important;
-  --background-color:#F3F5F4 !important;
-  --secondary-background-color:#FFFFFF !important;
+  color-scheme:dark !important;
+  --tinta:#FFFFFF !important;
+  --papel:#000000 !important;
+  --sup:#111111 !important;
+  --linha:#303030 !important;
+  --mudo:#B8B8B8 !important;
+  --text-color:#FFFFFF !important;
+  --background-color:#000000 !important;
+  --secondary-background-color:#111111 !important;
   --primary-color:__COR__ !important;
 }
 html,body,[data-testid="stAppViewContainer"],.stApp,
-[data-testid="stMain"],[data-testid="stMainBlockContainer"]{
-  background:#F3F5F4 !important;
-  color:#17233B !important;
+[data-testid="stMain"],[data-testid="stMainBlockContainer"],
+.block-container{
+  background:#000000 !important;
+  color:#FFFFFF !important;
 }
 [data-testid="stSidebar"],[data-testid="stSidebar"] > div{
-  background:#FFFFFF !important;
-  color:#17233B !important;
+  background:#080808 !important;
+  color:#FFFFFF !important;
+  border-color:#303030 !important;
 }
 .stApp p,.stApp label,.stApp li,.stApp h1,.stApp h2,.stApp h3,
-.stApp h4,.stApp h5,.stApp h6,
+.stApp h4,.stApp h5,.stApp h6,.stApp span,.stApp div,
 .stApp [data-testid="stMarkdownContainer"],
 .stApp [data-testid="stMarkdownContainer"] p,
-.stApp [data-testid="stMarkdownContainer"] span,
 .stApp [data-testid="stWidgetLabel"],
 .stApp [data-testid="stWidgetLabel"] p,
 .stApp [data-testid="stCaptionContainer"] p,
 .stApp [data-testid="stRadio"] label,
 .stApp [data-testid="stCheckbox"] label{
-  color:#17233B !important;
+  color:#FFFFFF;
 }
-.stApp input,.stApp textarea,.stApp [data-baseweb="select"] input{
-  color:#17233B !important;
-  background:#FFFFFF !important;
-  -webkit-text-fill-color:#17233B !important;
+.stApp [data-testid="stCaptionContainer"] p,.stApp small,
+.stApp .stat-l,.stApp .stat-s,.stApp .hero-sub,
+.stApp .aviso small,.stApp .item-head span{
+  color:#B8B8B8 !important;
+}
+.stApp [data-testid="stVerticalBlockBorderWrapper"],
+.stApp [data-testid="stExpander"] details,
+.stApp [data-testid="stPopover"],
+.stApp [data-testid="stDataFrame"],
+.stApp [data-testid="stTable"],
+.stApp .hero,.stApp .item{
+  background:#111111 !important;
+  color:#FFFFFF !important;
+  border-color:#303030 !important;
+}
+.stApp input,.stApp textarea,.stApp [data-baseweb="select"] input,
+.stApp [data-baseweb="input"] > div,.stApp [data-baseweb="select"] > div{
+  color:#FFFFFF !important;
+  background:#161616 !important;
+  border-color:#444444 !important;
+  -webkit-text-fill-color:#FFFFFF !important;
 }
 .stApp [data-baseweb="select"] *,
 .stApp [data-baseweb="popover"] *,
 .stApp [role="listbox"] *{
-  color:#17233B !important;
+  color:#FFFFFF !important;
+  background-color:#161616 !important;
 }
-.stApp button:not([kind="primary"]){color:#17233B !important}
-.stApp [data-testid="stCaptionContainer"] p,.stApp small{color:#5C6B7A !important}
-.stApp .login-art,.stApp .login-art *{color:#FFFFFF}
-.stApp .login-art p,.stApp .login-art .regua-leg{color:#C5D0DB !important}
+.stTabs [data-baseweb="tab"] p{color:#B8B8B8 !important}
+.stTabs [aria-selected="true"] p{color:#FFFFFF !important}
+.stButton>button,.stDownloadButton>button,
+[data-testid="stFormSubmitButton"]>button{
+  color:#FFFFFF !important;
+  background:#1B1B1B !important;
+  border-color:#444444 !important;
+}
+.stApp [data-testid^="stBaseButton-primary"],
+.stApp button[kind^="primary"]{
+  color:#FFFFFF !important;
+  background:__COR__ !important;
+  border-color:__COR__ !important;
+}
+.stApp [data-testid^="stBaseButton-primary"] *,
+.stApp button[kind^="primary"] *{color:#FFFFFF !important}
+.stApp .login-art{background:#111111 !important}
+.stApp .login-art,.stApp .login-art *{color:#FFFFFF !important}
+.stApp .login-art p,.stApp .login-art .regua-leg{color:#D0D0D0 !important}
 .stApp .chip.ok{color:#0A6F57 !important}
 .stApp .chip.perigo{color:#A8302A !important}
 .stApp .chip.atencao{color:#8A5A00 !important}
 .stApp .chip.mudo{color:#5C6B7A !important}
+.stApp .aviso.perigo{background:#2A1110 !important}
+.stApp .aviso.atencao{background:#2A210D !important}
+.stApp .aviso.info{background:#101D2B !important}
 </style>"""
 
 def inject_css(cor="#F2B13D"):
